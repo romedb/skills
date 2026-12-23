@@ -1,0 +1,37 @@
+name: Copy from romedb/romedb
+# This repository is a copy of romedb/skills in romedb/romedb. The source is public and
+# this workflow writes only here, so no key is needed. To copy at once, run it by hand.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: copy
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Copy the skills
+        env:
+          SOURCE: https://github.com/romedb/romedb.git
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          git clone --quiet --depth 1 --branch main --filter=blob:none --sparse "$SOURCE" "$work"
+          git -C "$work" sparse-checkout set romedb/skills
+          # Without this file the source moved, and the copy must stay as it is.
+          test -f "$work/romedb/skills/README.md"
+          # Every file but the workflow is replaced, so a file deleted there is deleted here.
+          git rm -r --quiet -- . ':!.github'
+          cp -a "$work/romedb/skills/." .
+          git add --all
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet --message "Copy the skills from romedb/romedb@$(git -C "$work" rev-parse HEAD)"
+          git push --quiet origin HEAD:main
